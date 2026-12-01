@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "34848960527",
+    "project_id": "drms-app-36e70",
+    "storage_bucket": "drms-app-36e70.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:34848960527:android:dcac5742e367fe2ef2737a",
+        "android_client_info": {
+          "package_name": "com.drms.drms_employee_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFOGuU7zuPu-HIvHwgwy94VtltEr1hOCc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:34848960527:android:36f52fb9bdff7336f2737a",
+        "android_client_info": {
+          "package_name": "com.grms.guard_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFOGuU7zuPu-HIvHwgwy94VtltEr1hOCc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
