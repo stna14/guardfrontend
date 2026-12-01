@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.drms.drms_employee_app"
+        applicationId = "com.grms.guard_app"
         minSdk = flutter.minSdkVersion
         // ✅ FIX: Set targetSdk to 36 explicitly
         targetSdk = 36
