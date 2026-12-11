@@ -26,7 +26,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
   static const int _totalSteps = 5;
 
   int _currentStep = 1;
-  final PageController _pageController = PageController();
+  late final PageController _pageController;
 
   // ----- Controllers -----
   final _companyNameController = TextEditingController();
@@ -65,9 +65,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
   @override
   void initState() {
     super.initState();
+    final appState = Provider.of<AppState>(context, listen: false);
+    _currentStep = appState.employerWizardStep.clamp(1, _totalSteps).toInt();
+    _pageController = PageController(initialPage: _currentStep - 1);
     _fetchCountries();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final appState = Provider.of<AppState>(context, listen: false);
       _loadEmployerProfile(appState);
     });
   }
@@ -115,7 +117,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
       _regionController.text = appState.empRegionName;
       _businessLicenseDocId = appState.empBusinessLicenseDocId;
 
-      _currentStep = appState.employerWizardStep;
+      _currentStep = appState.employerWizardStep.clamp(1, _totalSteps).toInt();
       if (_currentStep > 1 && _registrationType.isNotEmpty) {
         _pageController.jumpToPage(_currentStep - 1);
       } else if (_registrationType.isEmpty) {
@@ -166,8 +168,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
       filled: true,
       fillColor: Colors.white,
       suffixIcon: suffix,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.border),
@@ -414,8 +415,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                   ),
                   alignment: Alignment.center,
                   child: isDone
-                      ? const Icon(Icons.check_rounded,
-                          size: 16, color: Colors.white)
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        )
                       : Text(
                           '$stepNum',
                           style: TextStyle(
@@ -464,8 +468,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               child: _buildTypeCard(
                 context,
                 title: 'Company',
-                subtitle:
-                    'Registered business, agency or institution',
+                subtitle: 'Registered business, agency or institution',
                 icon: Icons.business_rounded,
                 color: AppColors.primary,
                 isSelected: true,
@@ -552,8 +555,10 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
             if (isSelected) ...[
               const SizedBox(height: 16),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.success,
                   borderRadius: BorderRadius.circular(20),
@@ -605,27 +610,29 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
 
           // Identity
           _buildSection(
-              title: isCompany ? 'Agency Details' : 'Your Details',
+            title: isCompany ? 'Agency Details' : 'Your Details',
             children: isCompany
                 ? [
                     _fieldLabel('Agency Name'),
                     TextField(
                       controller: _companyNameController,
-                      decoration: _fieldDecoration(hint: 'e.g., SecureGuard Agency'),
+                      decoration: _fieldDecoration(
+                        hint: 'e.g., SecureGuard Agency',
+                      ),
                     ),
                     const SizedBox(height: 14),
                     _fieldLabel('Contact Person Name'),
                     TextField(
                       controller: _contactPersonNameController,
-                      decoration:
-                          _fieldDecoration(hint: 'e.g., Ahmed Hassan'),
+                      decoration: _fieldDecoration(hint: 'e.g., Ahmed Hassan'),
                     ),
                     const SizedBox(height: 14),
                     _fieldLabel('Contact Person Position'),
                     TextField(
                       controller: _contactPersonPositionController,
-                      decoration:
-                          _fieldDecoration(hint: 'e.g., Operations Manager'),
+                      decoration: _fieldDecoration(
+                        hint: 'e.g., Operations Manager',
+                      ),
                     ),
                   ]
                 : [
@@ -638,8 +645,9 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                     _fieldLabel('NIDA Number'),
                     TextField(
                       controller: _nidaNumberController,
-                      decoration:
-                          _fieldDecoration(hint: 'Optional, if available'),
+                      decoration: _fieldDecoration(
+                        hint: 'Optional, if available',
+                      ),
                     ),
                   ],
           ),
@@ -665,15 +673,13 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               _fieldLabel('Physical Address'),
               TextField(
                 controller: _addressController,
-                decoration:
-                    _fieldDecoration(hint: 'e.g., Nyerere Rd, Dar'),
+                decoration: _fieldDecoration(hint: 'e.g., Nyerere Rd, Dar'),
               ),
               const SizedBox(height: 14),
               _fieldLabel('Website (Optional)'),
               TextField(
                 controller: _websiteController,
-                decoration:
-                    _fieldDecoration(hint: 'https://your-company.com'),
+                decoration: _fieldDecoration(hint: 'https://your-company.com'),
               ),
             ],
           ),
@@ -727,22 +733,25 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
       displayStringForOption: (country) => country['name'] ?? '',
       fieldViewBuilder:
           (context, textEditingController, focusNode, onFieldSubmitted) {
-        if (_selectedCountryId.isNotEmpty &&
-            textEditingController.text.isEmpty) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            textEditingController.text = _selectedCountryName;
-          });
-        }
-        return TextField(
-          controller: textEditingController,
-          focusNode: focusNode,
-          decoration: _fieldDecoration(
-            hint: 'Search for your country...',
-            suffix: const Icon(Icons.search_rounded,
-                size: 20, color: AppColors.muted),
-          ),
-        );
-      },
+            if (_selectedCountryId.isNotEmpty &&
+                textEditingController.text.isEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                textEditingController.text = _selectedCountryName;
+              });
+            }
+            return TextField(
+              controller: textEditingController,
+              focusNode: focusNode,
+              decoration: _fieldDecoration(
+                hint: 'Search for your country...',
+                suffix: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppColors.muted,
+                ),
+              ),
+            );
+          },
       optionsViewBuilder: (context, onSelected, options) {
         return Align(
           alignment: Alignment.topLeft,
@@ -904,8 +913,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
               alignment: Alignment.center,
-              child: const Icon(Icons.cloud_upload_outlined,
-                  size: 20, color: AppColors.primary),
+              child: const Icon(
+                Icons.cloud_upload_outlined,
+                size: 20,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -940,8 +952,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                       color: AppColors.primary,
                     ),
                   )
-                : const Icon(Icons.add_rounded,
-                    color: AppColors.primary, size: 20),
+                : const Icon(
+                    Icons.add_rounded,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
           ],
         ),
       ),
@@ -972,8 +987,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             alignment: Alignment.center,
-            child: const Icon(Icons.insert_drive_file_rounded,
-                color: AppColors.primary, size: 17),
+            child: const Icon(
+              Icons.insert_drive_file_rounded,
+              color: AppColors.primary,
+              size: 17,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1005,8 +1023,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
           IconButton(
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.danger, size: 18),
+            icon: const Icon(
+              Icons.close_rounded,
+              color: AppColors.danger,
+              size: 18,
+            ),
             onPressed: onRemove,
           ),
         ],
@@ -1287,9 +1308,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
           _buildSection(
             title: 'Account Type',
             trailing: _editLink(1),
-            children: [
-              _infoRow('Type', isCompany ? 'Company' : 'Individual'),
-            ],
+            children: [_infoRow('Type', isCompany ? 'Company' : 'Individual')],
           ),
 
           _buildSection(
@@ -1298,11 +1317,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
             children: isCompany
                 ? [
                     _infoRow('Company Name', _companyNameController.text),
-                    _infoRow('Contact Person', _contactPersonNameController.text),
                     _infoRow(
-                      'Position',
-                      _contactPersonPositionController.text,
+                      'Contact Person',
+                      _contactPersonNameController.text,
                     ),
+                    _infoRow('Position', _contactPersonPositionController.text),
                   ]
                 : [
                     _infoRow('Full Name', _fullNameController.text),
@@ -1342,7 +1361,8 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               color: AppColors.primary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.2)),
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1460,18 +1480,16 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-              'Your registration has been received. You can now access the GRMS platform.',
+            'Your registration has been received. You can now access the GRMS platform.',
             textAlign: TextAlign.center,
-            style:
-                TextStyle(fontSize: 13, color: AppColors.muted, height: 1.5),
+            style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.5),
           ),
           const SizedBox(height: 32),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed: () {
-                final appState =
-                    Provider.of<AppState>(context, listen: false);
+                final appState = Provider.of<AppState>(context, listen: false);
                 appState.setEmployerRegistrationComplete(true);
                 appState.navigateTo('employerDashboard');
               },

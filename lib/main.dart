@@ -151,7 +151,7 @@ class DrmsEmployeeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'GRMS Guard Recruitment App',
+      title: 'Ulinzi Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

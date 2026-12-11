@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../core/colors.dart';
 import '../state/app_state.dart';
 import '../../services/api_service.dart';
@@ -559,7 +560,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           break;
 
         case 'nida_front':
-          final res = await ApiService.saveNIDA(
+          final res = await ApiService.saveNidaDocuments(
             nidaNumber: _identification?['nida_number'],
             nidaFrontImage: newFilePath,
             nidaBackImage: _identification?['nida_back_image'],
@@ -571,7 +572,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           break;
 
         case 'nida_back':
-          final res = await ApiService.saveNIDA(
+          final res = await ApiService.saveNidaDocuments(
             nidaNumber: _identification?['nida_number'],
             nidaFrontImage: _identification?['nida_front_image'],
             nidaBackImage: newFilePath,

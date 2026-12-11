@@ -42,7 +42,7 @@ class _OnboardingSplashScreenState extends State<OnboardingSplashScreen> {
   final List<Map<String, dynamic>> _pages = [
     {
       'icon': Icons.security_rounded,
-      'title': 'Welcome to GRMS',
+      'title': 'Welcome to Ulinzi Pro',
       'subtitle': 'Connecting professional guards with global opportunities',
       'color': AppColors.primary,
     },

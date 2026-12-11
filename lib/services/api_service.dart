@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,9 @@ class ApiService {
       resetOnError: true,
     ),
   );
+
+  static const _cachedEmployeeRegistrationStatusKey =
+      'cached_employee_registration_status';
 
   static Future<String?> _getToken() => _storage.read(key: 'auth_token');
 
@@ -451,6 +455,41 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>?> getCachedRegistrationStatus() async {
+    try {
+      final raw = await _storage.read(
+        key: _cachedEmployeeRegistrationStatusKey,
+      );
+      if (raw == null || raw.isEmpty) return null;
+      return Map<String, dynamic>.from(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> cacheRegistrationStatus(
+    Map<String, dynamic> status,
+  ) async {
+    await _storage.write(
+      key: _cachedEmployeeRegistrationStatusKey,
+      value: jsonEncode(status),
+    );
+  }
+
+  static Future<void> cacheRegistrationWizardStep(int step) async {
+    final cached = await getCachedRegistrationStatus() ?? <String, dynamic>{};
+    await cacheRegistrationStatus({
+      ...cached,
+      'wizard_step': step,
+      'is_complete': cached['is_complete'] ?? false,
+      'registration_status': cached['registration_status'] ?? 'draft',
+    });
+  }
+
+  static Future<void> clearCachedRegistrationStatus() async {
+    await _storage.delete(key: _cachedEmployeeRegistrationStatusKey);
+  }
+
   /// Overwrite the cached user info.
   static Future<void> setCachedUser(Map<String, dynamic> user) async {
     await _storage.write(key: 'cached_user', value: jsonEncode(user));
@@ -459,6 +498,7 @@ class ApiService {
   /// Clear the cached user info (used by logout).
   static Future<void> clearCachedUser() async {
     await _storage.delete(key: 'cached_user');
+    await clearCachedRegistrationStatus();
   }
 
   static Future<void> clearAuthToken() async {
@@ -478,6 +518,7 @@ class ApiService {
       final data = jsonDecode(response.body);
       if (response.statusCode == 200) {
         await _storage.write(key: 'auth_token', value: data['access_token']);
+        await clearCachedRegistrationStatus();
         // Cache user info so cold starts can resume instantly
         if (data['user'] != null) {
           await _storage.write(
@@ -555,6 +596,7 @@ class ApiService {
   static Future<void> logout() async {
     await _storage.delete(key: 'auth_token');
     await _storage.delete(key: 'cached_user');
+    await clearCachedRegistrationStatus();
   }
 
   // ============================================================
@@ -822,9 +864,46 @@ class ApiService {
   }
 
   // ============================================================
-  // NIDA – fully optional (both number and images)
+  // Identification
   // ============================================================
-  static Future<Map<String, dynamic>> saveNIDA({
+  static Future<Map<String, dynamic>> saveIdentification({
+    required String idType,
+    required String idNumber,
+    String? idFrontImage,
+  }) async {
+    try {
+      final token = await _storage.read(key: 'auth_token');
+      if (token == null) {
+        return {'success': false, 'message': 'Not authenticated'};
+      }
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/employee/identification'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'id_type': idType,
+          'id_number': idNumber,
+          'id_front_image': idFrontImage,
+        }),
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': data};
+      } else {
+        return {
+          'success': false,
+          'message': data['detail'] ?? 'Failed to save',
+        };
+      }
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  // Existing document-management flow still edits NIDA front and back separately.
+  static Future<Map<String, dynamic>> saveNidaDocuments({
     String? nidaNumber,
     String? nidaFrontImage,
     String? nidaBackImage,
@@ -865,20 +944,35 @@ class ApiService {
     String? permitNumber,
     String? permitImage,
   }) async {
-    final token = await _getToken();
-    final response = await http.post(
-      Uri.parse('$baseUrl/api/v1/employee/permit'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'has_permit': hasPermit,
-        'permit_number': hasPermit ? permitNumber : null,
-        'permit_image': permitImage,
-      }),
-    );
-    return jsonDecode(response.body);
+    try {
+      final token = await _getToken();
+      if (token == null) {
+        return {'success': false, 'message': 'Not authenticated'};
+      }
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/employee/permit'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'has_permit': hasPermit,
+          'permit_number': hasPermit ? permitNumber : null,
+          'permit_image': permitImage,
+        }),
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return {'success': true, 'data': data};
+      } else {
+        return {
+          'success': false,
+          'message': data['detail'] ?? 'Failed to save',
+        };
+      }
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
   }
 
   static Future<Map<String, dynamic>> uploadEmployeeFile(
@@ -1207,12 +1301,14 @@ class ApiService {
   // ============================================================
 
   static Future<Map<String, dynamic>> getRegistrationStatus() async {
+    final cached = await getCachedRegistrationStatus();
     try {
       final token = await _storage.read(key: 'auth_token');
-      if (token == null) {
+      if (token == null || token.isEmpty) {
+        if (cached != null) return {...cached, 'from_cache': true};
         return {
           'is_complete': false,
-          'message': 'Not authenticated',
+          'registration_status': 'draft',
           'wizard_step': 1,
         };
       }
@@ -1222,21 +1318,39 @@ class ApiService {
       );
       final data = jsonDecode(response.body);
       if (response.statusCode == 200) {
-        return {
+        final status = <String, dynamic>{
           'is_complete': data['is_complete'] ?? false,
           'profile_completion_percent': data['profile_completion_percent'] ?? 0,
           'registration_status': data['registration_status'] ?? 'not_started',
-          'wizard_step': data['wizard_step'] ?? 1,
+          'wizard_step': data['wizard_step'] ?? cached?['wizard_step'] ?? 1,
         };
+        await cacheRegistrationStatus(status);
+        return status;
       } else {
+        if (cached != null) {
+          return {
+            ...cached,
+            'from_cache': true,
+            'message': data['detail'] ?? 'Failed to get status',
+          };
+        }
         return {
           'is_complete': false,
+          'registration_status': 'draft',
           'message': data['detail'] ?? 'Failed to get status',
           'wizard_step': 1,
         };
       }
     } catch (e) {
-      return {'is_complete': false, 'message': e.toString(), 'wizard_step': 1};
+      if (cached != null) {
+        return {...cached, 'from_cache': true, 'message': e.toString()};
+      }
+      return {
+        'is_complete': false,
+        'registration_status': 'draft',
+        'message': e.toString(),
+        'wizard_step': 1,
+      };
     }
   }
 
@@ -1326,9 +1440,8 @@ class ApiService {
       queryParams['limit'] = limit.toString();
       queryParams['offset'] = offset.toString();
 
-      final uri = Uri.parse(
-        '$baseUrl/api/v1/jobs',
-      ).replace(queryParameters: queryParams);
+      final uri = Uri.parse('$baseUrl/api/v1/jobs')
+          .replace(queryParameters: queryParams);
 
       final response = await http.get(
         uri,
@@ -1879,9 +1992,8 @@ class ApiService {
       queryParams['page'] = page.toString();
       queryParams['limit'] = limit.toString();
 
-      final uri = Uri.parse(
-        '$baseUrl/api/v1/employer/jobs',
-      ).replace(queryParameters: queryParams);
+      final uri = Uri.parse('$baseUrl/api/v1/employer/jobs')
+          .replace(queryParameters: queryParams);
 
       final response = await http.get(
         uri,
@@ -1920,9 +2032,8 @@ class ApiService {
       if (jobId != null) queryParams['job_id'] = jobId;
       if (status != null) queryParams['status'] = status;
 
-      final uri = Uri.parse(
-        '$baseUrl/api/v1/employer/applications',
-      ).replace(queryParameters: queryParams);
+      final uri = Uri.parse('$baseUrl/api/v1/employer/applications')
+          .replace(queryParameters: queryParams);
 
       final response = await http.get(
         uri,

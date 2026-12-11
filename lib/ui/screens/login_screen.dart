@@ -51,7 +51,9 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text(resetLinkSent ? 'Check your email' : 'Reset your password'),
+          title: Text(
+            resetLinkSent ? 'Check your email' : 'Reset your password',
+          ),
           content: resetLinkSent
               ? Column(
                   mainAxisSize: MainAxisSize.min,
@@ -71,7 +73,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      resetMessage ?? 'Reset link sent to ${emailController.text.trim()}',
+                      resetMessage ??
+                          'Reset link sent to ${emailController.text.trim()}',
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -97,98 +100,94 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: resetLinkSent
                   ? () => Navigator.of(dialogContext).pop()
                   : isSubmitting
-                      ? null
-                      : () async {
-                          final emailRegex = RegExp(
-                            r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-                          );
-                          final trimmedEmail = emailController.text.trim();
+                  ? null
+                  : () async {
+                      final emailRegex = RegExp(
+                        r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+                      );
+                      final trimmedEmail = emailController.text.trim();
 
-                          if (trimmedEmail.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Please enter your email address',
-                                ),
-                                backgroundColor: Colors.red,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                            return;
-                          }
+                      if (trimmedEmail.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter your email address'),
+                            backgroundColor: Colors.red,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
 
-                          if (!emailRegex.hasMatch(trimmedEmail)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Please enter a valid email address',
-                                ),
-                                backgroundColor: Colors.red,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                            return;
-                          }
+                      if (!emailRegex.hasMatch(trimmedEmail)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter a valid email address'),
+                            backgroundColor: Colors.red,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
 
-                          setDialogState(() => isSubmitting = true);
-                          try {
-                            final result = await ApiService.forgotPassword(
-                              email: trimmedEmail,
-                            );
-                            if (!mounted || !dialogContext.mounted) return;
+                      setDialogState(() => isSubmitting = true);
+                      try {
+                        final result = await ApiService.forgotPassword(
+                          email: trimmedEmail,
+                        );
+                        if (!mounted || !dialogContext.mounted) return;
 
-                            if (result['success'] == true) {
-                              setDialogState(() {
-                                resetLinkSent = true;
-                                resetMessage =
-                                    'A password reset link has been sent to $trimmedEmail.';
-                              });
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.error_outline,
+                        if (result['success'] == true) {
+                          setDialogState(() {
+                            resetLinkSent = true;
+                            resetMessage =
+                                'A password reset link has been sent to $trimmedEmail.';
+                          });
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      result['message']?.toString() ??
+                                          'Failed to send reset link',
+                                      style: const TextStyle(
                                         color: Colors.white,
-                                        size: 20,
+                                        fontWeight: FontWeight.w600,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          result['message']?.toString() ??
-                                              'Failed to send reset link',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                  backgroundColor: Colors.red.shade600,
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (mounted && dialogContext.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Something went wrong: ${e.toString()}',
-                                  ),
-                                  backgroundColor: Colors.red.shade600,
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (mounted && dialogContext.mounted) {
-                              setDialogState(() => isSubmitting = false);
-                            }
-                          }
-                        },
+                                ],
+                              ),
+                              backgroundColor: Colors.red.shade600,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted && dialogContext.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Something went wrong: ${e.toString()}',
+                              ),
+                              backgroundColor: Colors.red.shade600,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } finally {
+                        if (mounted && dialogContext.mounted) {
+                          setDialogState(() => isSubmitting = false);
+                        }
+                      }
+                    },
               child: isSubmitting
                   ? const SizedBox(
                       width: 18,
@@ -209,9 +208,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordController.text.trim();
 
     if (identifier.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all fields')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
       return;
     }
 
@@ -241,13 +240,10 @@ class _LoginScreenState extends State<LoginScreen> {
           // 🧠 Fallback: if role is empty or unknown, try to detect from employer profile
           if (role.isEmpty || (role != 'EMPLOYER' && role != 'EMPLOYEE')) {
             await appState.loadEmployerProfile();
-            if (appState.empCompanyName.isNotEmpty || appState.empFullName.isNotEmpty) {
-              print('🔍 [Login] Fallback: detected employer profile, using EMPLOYER');
-              if (appState.isEmployerRegistrationComplete) {
-                appState.navigateTo('employerDashboard');
-              } else {
-                appState.navigateTo('employerWizard');
-              }
+            if (!mounted) return;
+            if (appState.empCompanyName.isNotEmpty ||
+                appState.empFullName.isNotEmpty) {
+              await _routeEmployer(appState);
               return;
             }
             // Otherwise go to login (or mainShell as last resort)
@@ -257,26 +253,53 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Normal role‑based navigation
           if (role == 'EMPLOYER') {
-            await appState.resumeEmployerWizard();
-            if (appState.isEmployerRegistrationComplete) {
-              appState.navigateTo('employerDashboard');
-            } else {
-              appState.navigateTo('employerWizard');
-            }
+            await appState.loadEmployerProfile();
+            await _routeEmployer(appState);
           } else if (role == 'EMPLOYEE') {
             final profileResult = await ApiService.getEmployeeProfile();
-            if (profileResult['success']) {
-              final data = profileResult['data'];
-              final personalInfo = data['personal_info'];
-              if (personalInfo != null && personalInfo['full_name'] != null) {
-                appState.setFullName(personalInfo['full_name']);
-              }
+            if (!mounted) return;
+            if (profileResult['success'] != true ||
+                profileResult['data'] is! Map) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    profileResult['message'] ??
+                        'Unable to load your registration profile.',
+                  ),
+                  backgroundColor: Colors.red,
+                ),
+              );
+              return;
             }
 
-            final status = await ApiService.getRegistrationStatus();
-            final step = status['wizard_step'] ?? 1;
-            appState.setWizardStep(step);
-            if (step >= 6 || status['is_complete'] == true) {
+            final profileData = Map<String, dynamic>.from(
+              profileResult['data'] as Map,
+            );
+            final personalInfo = profileData['personal_info'];
+            if (personalInfo is Map && personalInfo['full_name'] != null) {
+              appState.setFullName(personalInfo['full_name'].toString());
+            }
+
+            final progressStatus = await ApiService.getRegistrationStatus();
+            if (!mounted) return;
+            final stepValue =
+                profileData['wizard_step'] ??
+                progressStatus['wizard_step'] ??
+                1;
+            final step = (int.tryParse(stepValue.toString()) ?? 1)
+                .clamp(1, 5)
+                .toInt();
+            await appState.setWizardStep(step);
+            final registrationStatus =
+                (profileData['registration_status'] ?? '')
+                    .toString()
+                    .toLowerCase();
+            final isComplete =
+                registrationStatus == 'submitted' ||
+                registrationStatus == 'approved';
+            if (isComplete) {
+              await appState.loadSubscriptionStatus();
+              if (!mounted) return;
               appState.navigateTo('mainShell');
             } else {
               appState.navigateTo('registrationWizard');
@@ -307,6 +330,20 @@ class _LoginScreenState extends State<LoginScreen> {
         appState.setApiLoading(false);
       }
     }
+  }
+
+  Future<void> _routeEmployer(AppState appState) async {
+    final status = await ApiService.getEmployerRegistrationStatus();
+    if (!mounted) return;
+
+    final step = int.tryParse((status['wizard_step'] ?? 1).toString()) ?? 1;
+    appState.employerWizardStep = step.clamp(1, 5).toInt();
+    appState.isEmployerRegistrationComplete = status['is_complete'] == true;
+    appState.navigateTo(
+      appState.isEmployerRegistrationComplete
+          ? 'employerDashboard'
+          : 'employerWizard',
+    );
   }
 
   @override

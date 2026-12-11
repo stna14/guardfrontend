@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+
 import '../../domain/models/job.dart';
 import '../../domain/models/application.dart';
 import '../../domain/models/document.dart';
@@ -875,6 +877,9 @@ class AppState extends ChangeNotifier {
   String regPhotoPath = '';
 
   // Step 2: Identification
+  String regIdType = 'NIDA';
+  String regIdNumber = '';
+  String regIdFrontImage = '';
   String regNidaNumber = '';
   String regNidaFront = '';
   String regNidaBack = '';
@@ -996,22 +1001,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setWizardStep(int step) {
-    _wizardStep = step;
+  Future<void> setWizardStep(int step) async {
+    _wizardStep = step.clamp(1, 5).toInt();
     notifyListeners();
+    await _persistWizardStep(_wizardStep);
   }
 
-  void nextWizardStep() {
-    if (_wizardStep < 5) {
-      _wizardStep++;
-      notifyListeners();
+  Future<void> _persistWizardStep(int step) async {
+    try {
+      await ApiService.cacheRegistrationWizardStep(step);
+    } catch (e, stackTrace) {
+      debugPrint('Unable to cache registration wizard step: $e');
+      debugPrint('$stackTrace');
     }
   }
 
-  void prevWizardStep() {
+  Future<void> nextWizardStep() async {
+    if (_wizardStep < 5) {
+      await setWizardStep(_wizardStep + 1);
+    }
+  }
+
+  Future<void> prevWizardStep() async {
     if (_wizardStep > 1) {
-      _wizardStep--;
-      notifyListeners();
+      await setWizardStep(_wizardStep - 1);
     }
   }
 
@@ -1034,6 +1047,9 @@ class AppState extends ChangeNotifier {
         'photo_path': regPhotoPath,
       },
       'identification': {
+        'id_type': regIdType,
+        'id_number': regIdNumber,
+        'id_front_image': regIdFrontImage,
         'nida_number': regNidaNumber,
         'nida_front': regNidaFront,
         'nida_back': regNidaBack,
@@ -1249,7 +1265,7 @@ class AppState extends ChangeNotifier {
   int get profileCompletionPercentage {
     int score = 0;
     if (regFullName.isNotEmpty) score += 15;
-    if (regNidaNumber.isNotEmpty) score += 20;
+    if (regIdNumber.isNotEmpty) score += 20;
     if (regPassportNumber.isNotEmpty) score += 15;
     if ((regHasPermit && regPermitNumber.isNotEmpty) || !regHasPermit) {
       score += 20;

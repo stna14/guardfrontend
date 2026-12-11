@@ -66,10 +66,15 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
       appState.regPhotoPath =
           data['personal_info']?['profile_photo_document_id'] ?? '';
 
-      appState.regNidaNumber = data['identification']?['nida_number'] ?? '';
-      appState.regNidaFront = data['identification']?['nida_front_image'] ?? '';
-      appState.regNidaBack = data['identification']?['nida_back_image'] ?? '';
-
+      appState.regIdType = data['identification']?['id_type'] ?? 'NIDA';
+      appState.regIdNumber =
+          data['identification']?['id_number'] ??
+          data['identification']?['nida_number'] ??
+          '';
+      appState.regIdFrontImage =
+          data['identification']?['id_front_image'] ??
+          data['identification']?['nida_front_image'] ??
+          '';
       appState.regHasPermit = data['permit_info']?['has_permit'] ?? false;
       appState.regPermitNumber = data['permit_info']?['permit_number'] ?? '';
 
@@ -348,7 +353,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   // NUMBERED STEP TRACK (with labels + filled progress line)
   // ============================================================
   Widget _buildStepTrack(int currentStep) {
-    const labels = ['Personal', 'NIDA', 'Permit', 'Docs', 'Review'];
+    const labels = ['Personal', 'ID', 'Permit', 'Docs', 'Review'];
     const double circleSize = 30;
 
     return Container(
@@ -959,90 +964,95 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   }
 
   // ============================================================
-  // STEP 2 — NIDA (OPTIONAL)
+  // STEP 2 — IDENTIFICATION
   // ============================================================
   Widget _buildStep2(AppState appState) {
+    final numberLabel = switch (appState.regIdType) {
+      'Passport' => 'Passport Number',
+      'Voter ID' => 'Voter ID Number',
+      _ => 'NIDA Number',
+    };
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _stepHeader(
           title: 'Identification',
-          subtitle: "Optional — skip this step if you don't have a NIDA yet.",
+          subtitle: 'Choose an ID type and enter its number to continue.',
           icon: Icons.badge_outlined,
         ),
 
         _buildSection(
-          title: 'NIDA Details',
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppColors.orange.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'OPTIONAL',
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.orange,
-                letterSpacing: 0.6,
-              ),
-            ),
-          ),
+          title: 'Identification Details',
           children: [
-            _fieldLabel('NIDA number'),
+            _fieldLabel('ID Type'),
+            Row(
+              children: ['NIDA', 'Passport', 'Voter ID'].map((type) {
+                final selected = appState.regIdType == type;
+                return Expanded(
+                  child: GestureDetector(
+                    key: ValueKey('id_type_$type'),
+                    onTap: () => setState(() => appState.regIdType = type),
+                    child: Container(
+                      margin: EdgeInsets.only(
+                        right: type == 'Voter ID' ? 0 : 8,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      decoration: BoxDecoration(
+                        color: selected ? AppColors.primary : Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.primary
+                              : AppColors.border,
+                          width: 1.4,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        type,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? Colors.white : AppColors.text,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            _fieldLabel(numberLabel),
             TextFormField(
-              key: ValueKey('nida_${appState.regNidaNumber}'),
-              initialValue: appState.regNidaNumber,
-              onChanged: (v) => appState.regNidaNumber = v,
-              decoration: _fieldDecoration(
-                hint: "Leave blank if you don't have one",
-              ),
+              key: ValueKey('id_number_${appState.regIdType}'),
+              initialValue: appState.regIdNumber,
+              onChanged: (v) => appState.regIdNumber = v,
+              decoration: _fieldDecoration(hint: 'Enter your $numberLabel'),
             ),
           ],
         ),
 
         _buildSection(
-          title: 'NIDA Card Images',
+          title: 'ID Front Image',
           children: [
-            _fieldLabel('Front side'),
+            _fieldLabel('Upload ID Front Image'),
             GestureDetector(
               onTap: () => _pickFiles(
                 allowMultiple: false,
                 allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
                 onFilesPicked: (paths) =>
-                    setState(() => appState.regNidaFront = paths.first),
+                    setState(() => appState.regIdFrontImage = paths.first),
               ),
               child: _buildUploadBox(
-                'Tap to upload NIDA Front',
+                'Upload ID Front Image',
                 'PDF, JPG up to 10MB',
               ),
             ),
-            if (appState.regNidaFront.isNotEmpty &&
-                appState.regNidaFront != 'nida_front.jpg')
+            if (appState.regIdFrontImage.isNotEmpty)
               _buildUploadedFileItem(
-                appState.regNidaFront,
-                () => setState(() => appState.regNidaFront = ''),
-              ),
-            const SizedBox(height: 14),
-            _fieldLabel('Back side'),
-            GestureDetector(
-              onTap: () => _pickFiles(
-                allowMultiple: false,
-                allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-                onFilesPicked: (paths) =>
-                    setState(() => appState.regNidaBack = paths.first),
-              ),
-              child: _buildUploadBox(
-                'Tap to upload NIDA Back',
-                'PDF, JPG up to 10MB',
-              ),
-            ),
-            if (appState.regNidaBack.isNotEmpty &&
-                appState.regNidaBack != 'nida_back.jpg')
-              _buildUploadedFileItem(
-                appState.regNidaBack,
-                () => setState(() => appState.regNidaBack = ''),
+                appState.regIdFrontImage,
+                () => setState(() => appState.regIdFrontImage = ''),
               ),
           ],
         ),
@@ -1167,7 +1177,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         ),
 
         _buildSection(
-          title: 'Police Clearance Certificate (Required)',
+          title: 'Police Clearance Certificate (Optional)',
           children: [
             GestureDetector(
               onTap: () => _pickFiles(
@@ -1255,7 +1265,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
 
     Widget editLink(int editStep) {
       return GestureDetector(
-        onTap: () => appState.setWizardStep(editStep),
+        onTap: () async => appState.setWizardStep(editStep),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
@@ -1318,17 +1328,23 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         ),
 
         _buildSection(
-          title: 'NIDA (Optional)',
+          title: 'Identification Details',
           trailing: editLink(2),
           children: [
-            infoRow('NIDA number', appState.regNidaNumber),
+            infoRow('ID type', appState.regIdType),
             infoRow(
-              'Front image',
-              appState.regNidaFront.isNotEmpty ? 'Uploaded ✅' : 'Not uploaded',
+              appState.regIdType == 'Passport'
+                  ? 'Passport Number'
+                  : appState.regIdType == 'Voter ID'
+                  ? 'Voter ID Number'
+                  : 'NIDA Number',
+              appState.regIdNumber,
             ),
             infoRow(
-              'Back image',
-              appState.regNidaBack.isNotEmpty ? 'Uploaded ✅' : 'Not uploaded',
+              'ID front image',
+              appState.regIdFrontImage.isNotEmpty
+                  ? 'Uploaded ✅'
+                  : 'Not uploaded',
             ),
           ],
         ),
@@ -1446,9 +1462,9 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: AppColors.text),
-          onPressed: () {
+          onPressed: () async {
             if (step > 1) {
-              appState.prevWizardStep();
+              await appState.prevWizardStep();
             } else {
               appState.navigateTo('welcome');
             }
@@ -1588,7 +1604,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                                   content: Text('Personal details saved!'),
                                 ),
                               );
-                              appState.nextWizardStep();
+                              await appState.nextWizardStep();
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1601,17 +1617,30 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                             return;
                           }
 
-                          // STEP 2: NIDA (fully optional)
+                          // STEP 2: IDENTIFICATION
                           if (step == 2) {
-                            final result = await ApiService.saveNIDA(
-                              nidaNumber: appState.regNidaNumber.isNotEmpty
-                                  ? appState.regNidaNumber
-                                  : null,
-                              nidaFrontImage: appState.regNidaFront.isNotEmpty
-                                  ? appState.regNidaFront
-                                  : null,
-                              nidaBackImage: appState.regNidaBack.isNotEmpty
-                                  ? appState.regNidaBack
+                            if (appState.regIdType.trim().isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please select an ID type.'),
+                                ),
+                              );
+                              return;
+                            }
+                            if (appState.regIdNumber.trim().isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please enter your ID number.'),
+                                ),
+                              );
+                              return;
+                            }
+
+                            final result = await ApiService.saveIdentification(
+                              idType: appState.regIdType,
+                              idNumber: appState.regIdNumber.trim(),
+                              idFrontImage: appState.regIdFrontImage.isNotEmpty
+                                  ? appState.regIdFrontImage
                                   : null,
                             );
 
@@ -1621,11 +1650,11 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'NIDA step complete (optional).',
+                                    'Identification details saved!',
                                   ),
                                 ),
                               );
-                              appState.nextWizardStep();
+                              await appState.nextWizardStep();
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1667,7 +1696,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                                   content: Text('Security permit saved!'),
                                 ),
                               );
-                              appState.setWizardStep(4); // → Documents
+                              await appState.setWizardStep(4); // → Documents
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1682,16 +1711,6 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
 
                           // STEP 4: DOCUMENTS
                           if (step == 4) {
-                            if (_policeClearancePath.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Please upload your Police Clearance Certificate.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
                             String? uploadedCvPath;
                             if (appState.regCvFile.isNotEmpty &&
                                 appState.regCvFile != 'cv_ahmed_hassan.pdf') {
@@ -1728,7 +1747,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                                   content: Text('Documents saved!'),
                                 ),
                               );
-                              appState.nextWizardStep();
+                              await appState.nextWizardStep();
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1760,7 +1779,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                           }
 
                           if (step < 5) {
-                            appState.nextWizardStep();
+                            await appState.nextWizardStep();
                           }
                         } catch (e) {
                           if (mounted) {
