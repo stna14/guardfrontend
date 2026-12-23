@@ -142,6 +142,20 @@ class JobCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (job.requiredSkills.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                'Preferred: ${job.requiredSkills.take(2).join(', ')}'
+                '${job.requiredSkills.length > 2 ? ' +${job.requiredSkills.length - 2}' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

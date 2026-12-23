@@ -1,12 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://grmsbackend.onrender.com';
+  static const String baseUrl = 'https://grmsbackend-67vm.onrender.com';
 
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(
@@ -21,6 +22,39 @@ class ApiService {
       'cached_employee_registration_status';
 
   static Future<String?> _getToken() => _storage.read(key: 'auth_token');
+
+  static Future<Map<String, dynamic>> sendSupportMessage(
+    String message,
+  ) async {
+    try {
+      final token = await _getToken();
+      if (token == null || token.isEmpty) {
+        return {'success': false, 'message': 'Not authenticated'};
+      }
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/support/chat'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'message': message}),
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (decoded is Map<String, dynamic>) return decoded;
+        return {'success': true, 'reply': decoded.toString()};
+      }
+      return {
+        'success': false,
+        'statusCode': response.statusCode,
+        'message': decoded is Map
+            ? decoded['detail'] ?? decoded['message'] ?? 'Support request failed'
+            : 'Support request failed',
+      };
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
 
   /// Pick a file and immediately upload it to R2.
   static Future<Map<String, dynamic>> pickAndUpload({
@@ -754,6 +788,77 @@ class ApiService {
     }
   }
 
+  static Future<List<Map<String, dynamic>>> getFirearms() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/v1/config/firearms'),
+      );
+      if (response.statusCode == 200) {
+        return List<Map<String, dynamic>>.from(
+          jsonDecode(response.body) as List,
+        );
+      }
+      debugPrint(
+        'getFirearms failed with status ${response.statusCode}: ${response.body}',
+      );
+      return [];
+    } catch (e) {
+      debugPrint('getFirearms request failed: $e');
+      return [];
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> getSkills() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/v1/config/skills'),
+      );
+      if (response.statusCode == 200) {
+        return List<Map<String, dynamic>>.from(
+          jsonDecode(response.body) as List,
+        );
+      }
+      debugPrint(
+        'getSkills failed with status ${response.statusCode}: ${response.body}',
+      );
+      return [];
+    } catch (e) {
+      debugPrint('getSkills request failed: $e');
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> saveSkills({
+    required List<String> skillIds,
+  }) async {
+    try {
+      final token = await _getToken();
+      if (token == null) {
+        return {'success': false, 'message': 'Not authenticated'};
+      }
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/employee/skills'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'skill_ids': skillIds}),
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return {'success': true, 'data': data};
+      }
+      return {
+        'success': false,
+        'message': data is Map
+            ? data['detail'] ?? 'Failed to save skills'
+            : 'Failed to save skills',
+      };
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> getJobCategories() async {
     try {
       final response = await http.get(
@@ -824,6 +929,7 @@ class ApiService {
     required String countryId,
     required String regionName,
     required String physicalAddress,
+    int yearsOfExperience = 0,
     String? profilePhotoDocumentId,
   }) async {
     try {
@@ -846,6 +952,7 @@ class ApiService {
           'country_id': countryId,
           'region_name': regionName,
           'physical_address': physicalAddress,
+          'years_of_experience': yearsOfExperience,
           'profile_photo_document_id': profilePhotoDocumentId,
         }),
       );
@@ -941,7 +1048,9 @@ class ApiService {
 
   static Future<Map<String, dynamic>> savePermit({
     required bool hasPermit,
+    required List<String> firearmIds,
     String? permitNumber,
+    String? permitExpiryDate,
     String? permitImage,
   }) async {
     try {
@@ -958,7 +1067,9 @@ class ApiService {
         body: jsonEncode({
           'has_permit': hasPermit,
           'permit_number': hasPermit ? permitNumber : null,
-          'permit_image': permitImage,
+          'permit_expiry_date': hasPermit ? permitExpiryDate : null,
+          'permit_image': hasPermit ? permitImage : null,
+          'firearm_ids': hasPermit ? firearmIds : <String>[],
         }),
       );
       final data = jsonDecode(response.body);
@@ -1892,6 +2003,7 @@ class ApiService {
     required String applicationDeadline,
     required String employmentType,
     required String status,
+    List<String> requiredSkills = const [],
   }) async {
     try {
       final token = await _storage.read(key: 'auth_token');
@@ -1909,6 +2021,7 @@ class ApiService {
         'application_deadline': applicationDeadline,
         'employment_type': employmentType,
         'status': status,
+        'required_skills': requiredSkills,
       };
 
       if (regionName != null && regionName.isNotEmpty) {

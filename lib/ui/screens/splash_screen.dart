@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +18,7 @@ class _SplashScreenState extends State<SplashScreen> {
   Timer? _timer;
   bool _hasNoInternet = false;
   bool _isLoading = true;
+  bool _serviceUnavailable = false;
 
   @override
   void initState() {
@@ -31,23 +31,14 @@ class _SplashScreenState extends State<SplashScreen> {
     setState(() {
       _hasNoInternet = false;
       _isLoading = true;
+      _serviceUnavailable = false;
     });
 
     final appState = Provider.of<AppState>(context, listen: false);
     try {
-      final results = await Connectivity().checkConnectivity();
       final hasOnboarded = await ApiService.hasCompletedOnboarding();
       final token = await ApiService.getAuthToken();
       if (!mounted) return;
-
-      if (!results.any((result) => result != ConnectivityResult.none)) {
-        await _handleOffline(
-          appState,
-          token: token,
-          hasOnboarded: hasOnboarded,
-        );
-        return;
-      }
 
       if (!hasOnboarded) {
         setState(() => _isLoading = false);
@@ -72,10 +63,18 @@ class _SplashScreenState extends State<SplashScreen> {
           await ApiService.clearCachedUser();
           appState.navigateTo('login');
         } else {
+          final isNetworkFailure =
+              message.contains('socketexception') ||
+              message.contains('failed host lookup') ||
+              message.contains('clientexception') ||
+              message.contains('network is unreachable') ||
+              message.contains('connection timed out') ||
+              message.contains('connection reset');
           await _handleOffline(
             appState,
             token: token,
             hasOnboarded: hasOnboarded,
+            serviceUnavailable: !isNetworkFailure,
           );
         }
         return;
@@ -87,7 +86,7 @@ class _SplashScreenState extends State<SplashScreen> {
       if (mounted) setState(() => _isLoading = false);
     } catch (e) {
       if (!mounted) return;
-      await _handleOffline(appState);
+      await _handleOffline(appState, serviceUnavailable: true);
     }
   }
 
@@ -95,6 +94,7 @@ class _SplashScreenState extends State<SplashScreen> {
     AppState appState, {
     String? token,
     bool? hasOnboarded,
+    bool serviceUnavailable = false,
   }) async {
     final savedToken = token ?? await ApiService.getAuthToken();
     final cachedUser = await ApiService.getCachedUser();
@@ -110,10 +110,12 @@ class _SplashScreenState extends State<SplashScreen> {
     setState(() {
       _hasNoInternet = true;
       _isLoading = false;
+      _serviceUnavailable = serviceUnavailable;
     });
 
     final shouldRetry = await _showConnectNetworkSheet(
       canContinueOffline: canContinueOffline,
+      serviceUnavailable: serviceUnavailable,
     );
     if (!mounted) return;
     if (shouldRetry == true) {
@@ -126,7 +128,10 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
-  Future<bool?> _showConnectNetworkSheet({required bool canContinueOffline}) {
+  Future<bool?> _showConnectNetworkSheet({
+    required bool canContinueOffline,
+    bool serviceUnavailable = false,
+  }) {
     return showModalBottomSheet<bool>(
       context: context,
       useSafeArea: true,
@@ -147,15 +152,17 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: AppColors.recruitBlue,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Icon(
-                Icons.wifi_off_rounded,
+              child: Icon(
+                serviceUnavailable ? Icons.cloud_off_rounded : Icons.wifi_off_rounded,
                 size: 30,
                 color: AppColors.primary,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Connect to a network',
+            Text(
+              serviceUnavailable
+                  ? 'GRMS service unavailable'
+                  : 'Connect to a network',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 19,
@@ -164,8 +171,10 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Please connect to the internet to sync your account and continue.',
+            Text(
+              serviceUnavailable
+                  ? 'Your device is connected, but GRMS could not verify your session. Please try again shortly.'
+                  : 'Please connect to the internet to sync your account and continue.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
@@ -214,7 +223,6 @@ class _SplashScreenState extends State<SplashScreen> {
       appState.regPhone = (user['phone'] ?? '').toString();
     } else {
       appState.setUserFromLogin(user);
-      await appState.loadProfileData();
     }
     if (!mounted) return;
 
@@ -222,56 +230,42 @@ class _SplashScreenState extends State<SplashScreen> {
       if (!isOffline) {
         await appState.loadEmployerProfile();
         await _updateEmployerRegistrationStatus(appState);
+        if (appState.isEmployerRegistrationComplete) {
+          await appState.loadSubscriptionStatus();
+        }
       }
       if (!mounted) return;
       appState.navigateTo(
-        appState.isEmployerRegistrationComplete
+        !appState.isEmployerRegistrationComplete
+            ? 'employerWizard'
+            : appState.hasActiveSubscription
             ? 'employerDashboard'
-            : 'employerWizard',
+            : 'subscription',
       );
       return;
     }
 
     if (role == 'EMPLOYEE') {
-      final Map<String, dynamic> profileData;
-      final Map<String, dynamic> progressStatus;
-      if (isOffline) {
-        profileData = const {};
-        progressStatus =
-            await ApiService.getCachedRegistrationStatus() ?? const {};
-      } else {
-        final profileResult = await ApiService.getEmployeeProfile();
-        if (!mounted) return;
-        if (profileResult['success'] != true || profileResult['data'] is! Map) {
-          appState.navigateTo('login');
-          return;
-        }
-        profileData = Map<String, dynamic>.from(profileResult['data'] as Map);
-        progressStatus = await ApiService.getRegistrationStatus();
-      }
+      final progressStatus = isOffline
+          ? await ApiService.getCachedRegistrationStatus() ?? const {}
+          : await ApiService.getRegistrationStatus();
       if (!mounted) return;
-      final stepValue =
-          profileData['wizard_step'] ??
-          progressStatus['wizard_step'] ??
+      final step =
+          int.tryParse(
+            (progressStatus['wizard_step'] ?? appState.wizardStep).toString(),
+          ) ??
           appState.wizardStep;
-      final step = (int.tryParse(stepValue.toString()) ?? appState.wizardStep)
-          .clamp(1, 5)
-          .toInt();
       await appState.setWizardStep(step);
 
-      final registrationStatus =
-          (isOffline
-                  ? progressStatus['registration_status']
-                  : profileData['registration_status'])
-              .toString()
-              .toLowerCase();
-      final isComplete =
-          registrationStatus == 'submitted' || registrationStatus == 'approved';
-      if (!isComplete) {
+      if (progressStatus['is_complete'] != true) {
         appState.navigateTo('registrationWizard');
         return;
       }
 
+      if (!isOffline && !await appState.loadProfileData()) {
+        appState.navigateTo('login');
+        return;
+      }
       if (!isOffline) await appState.loadSubscriptionStatus();
       if (!mounted) return;
       appState.navigateTo('mainShell');
@@ -281,12 +275,19 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!isOffline) await appState.loadEmployerProfile();
     if (!mounted) return;
     if (appState.empCompanyName.isNotEmpty || appState.empFullName.isNotEmpty) {
-      if (!isOffline) await _updateEmployerRegistrationStatus(appState);
+      if (!isOffline) {
+        await _updateEmployerRegistrationStatus(appState);
+        if (appState.isEmployerRegistrationComplete) {
+          await appState.loadSubscriptionStatus();
+        }
+      }
       if (!mounted) return;
       appState.navigateTo(
-        appState.isEmployerRegistrationComplete
+        !appState.isEmployerRegistrationComplete
+            ? 'employerWizard'
+            : appState.hasActiveSubscription
             ? 'employerDashboard'
-            : 'employerWizard',
+            : 'subscription',
       );
       return;
     }
@@ -418,15 +419,19 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: AppColors.recruitBlue,
                 borderRadius: BorderRadius.circular(26),
               ),
-              child: const Icon(
-                Icons.wifi_off_rounded,
+              child: Icon(
+                _serviceUnavailable
+                    ? Icons.cloud_off_rounded
+                    : Icons.wifi_off_rounded,
                 size: 46,
                 color: AppColors.primary,
               ),
             ),
             const SizedBox(height: 22),
-            const Text(
-              'No Internet Connection',
+            Text(
+              _serviceUnavailable
+                  ? 'GRMS service unavailable'
+                  : 'No Internet Connection',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 22,
@@ -435,8 +440,10 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Please check your connection and try again',
+            Text(
+              _serviceUnavailable
+                  ? 'Your device is connected, but GRMS could not verify your session. Please try again shortly.'
+                  : 'Please check your connection and try again',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13.5, color: AppColors.muted),
             ),

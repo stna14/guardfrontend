@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/colors.dart';
 import '../state/app_state.dart';
@@ -19,8 +20,12 @@ class RegistrationWizardScreen extends StatefulWidget {
 
 class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   List<Map<String, dynamic>> _countries = [];
+  List<Map<String, dynamic>> _firearms = [];
+  List<Map<String, dynamic>> _skillsList = [];
   String _selectedCountryId = '';
   bool _isLoadingCountries = true;
+  bool _isLoadingFirearms = false;
+  bool _isLoadingSkills = true;
 
   bool _isSaving = false;
   bool _isPicking = false;
@@ -33,6 +38,8 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   void initState() {
     super.initState();
     _fetchCountries();
+    _fetchFirearms();
+    _fetchSkills();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final appState = Provider.of<AppState>(context, listen: false);
@@ -63,6 +70,9 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
       appState.regCountryName = data['personal_info']?['country_name'] ?? '';
       appState.regRegion = data['personal_info']?['region_name'] ?? '';
       appState.regAddress = data['personal_info']?['physical_address'] ?? '';
+      appState.regYearsOfExperience =
+          int.tryParse(data['personal_info']?['years_of_experience']?.toString() ?? '') ??
+          0;
       appState.regPhotoPath =
           data['personal_info']?['profile_photo_document_id'] ?? '';
 
@@ -77,6 +87,15 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
           '';
       appState.regHasPermit = data['permit_info']?['has_permit'] ?? false;
       appState.regPermitNumber = data['permit_info']?['permit_number'] ?? '';
+      appState.regPermitExpiryDate =
+          data['permit_info']?['permit_expiry_date'] ?? '';
+      appState.regPermitImage = data['permit_info']?['permit_image'] ?? '';
+      final firearmIds = data['permit_info']?['firearm_ids'];
+      if (firearmIds is List) {
+        appState.regSelectedFirearmIds = firearmIds
+            .map((id) => id.toString())
+            .toList();
+      }
 
       if (appState.regCountryId.isNotEmpty) {
         _selectedCountryId = appState.regCountryId;
@@ -115,6 +134,26 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         Provider.of<AppState>(context, listen: false).regCountryName =
             tz['name'] ?? '';
       }
+    });
+  }
+
+  Future<void> _fetchFirearms() async {
+    if (_isLoadingFirearms) return;
+    setState(() => _isLoadingFirearms = true);
+    final firearms = await ApiService.getFirearms();
+    if (!mounted) return;
+    setState(() {
+      _firearms = firearms;
+      _isLoadingFirearms = false;
+    });
+  }
+
+  Future<void> _fetchSkills() async {
+    final skills = await ApiService.getSkills();
+    if (!mounted) return;
+    setState(() {
+      _skillsList = skills;
+      _isLoadingSkills = false;
     });
   }
 
@@ -201,6 +240,49 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Unable to select file: $e')));
+      }
+    } finally {
+      _isPicking = false;
+    }
+  }
+
+  Future<void> _pickPermitImage(AppState appState) async {
+    if (_isPicking) return;
+    _isPicking = true;
+    try {
+      final pick = await ApiService.pickAndUpload(
+        allowMultiple: false,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+      );
+      if (pick['success'] != true) {
+        final message = pick['message']?.toString() ?? 'Upload failed';
+        if (message != 'No file selected' && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        }
+        return;
+      }
+
+      final uploadedUrl = pick['url']?.toString() ?? '';
+      if (uploadedUrl.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Upload completed without a file URL.')),
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => appState.regPermitImage = uploadedUrl);
+      }
+    } catch (e, stackTrace) {
+      debugPrint('Permit image upload failed: $e');
+      debugPrint('$stackTrace');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to upload permit image: $e')),
+        );
       }
     } finally {
       _isPicking = false;
@@ -353,7 +435,14 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   // NUMBERED STEP TRACK (with labels + filled progress line)
   // ============================================================
   Widget _buildStepTrack(int currentStep) {
-    const labels = ['Personal', 'ID', 'Permit', 'Docs', 'Review'];
+    const labels = [
+      'Personal',
+      'ID',
+      'Permit',
+      'Skills',
+      'Docs',
+      'Review',
+    ];
     const double circleSize = 30;
 
     return Container(
@@ -387,7 +476,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
           final filled = isDone || isCurrent;
 
           return SizedBox(
-            width: 54,
+            width: 48,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -592,7 +681,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
               color: AppColors.teal,
               size: 18,
             ),
-            onPressed: () => OpenFilex.open(filePath),
+            onPressed: () => _openUploadedFile(filePath),
           ),
           const SizedBox(width: 2),
           IconButton(
@@ -608,6 +697,34 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openUploadedFile(String filePath) async {
+    try {
+      final uri = Uri.tryParse(filePath);
+      if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open the uploaded file.')),
+          );
+        }
+        return;
+      }
+
+      final result = await OpenFilex.open(filePath);
+      if (result.type != ResultType.done && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open the uploaded file: $e')),
+        );
+      }
+    }
   }
 
   Widget _buildUploadBox(String title, String subtitle) {
@@ -790,6 +907,19 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                   color: AppColors.muted,
                 ),
               ),
+            ),
+            const SizedBox(height: 14),
+            _fieldLabel('Years of Experience'),
+            TextFormField(
+              key: ValueKey('years_of_experience_${appState.regYearsOfExperience}'),
+              initialValue: appState.regYearsOfExperience == 0
+                  ? ''
+                  : appState.regYearsOfExperience.toString(),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (value) => appState.regYearsOfExperience =
+                  int.tryParse(value) ?? 0,
+              decoration: _fieldDecoration(hint: 'Enter years of experience'),
             ),
           ],
         ),
@@ -1072,17 +1202,21 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Permit to carry a weapon',
+            'Certificate of Competency',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-          const Text('Do you have a permit to carry a weapon?'),
+          const Text('Do you have a Certificate of Competency?'),
           RadioListTile<bool>(
             title: const Text('Yes'),
             value: true,
             groupValue: appState.regHasPermit,
-            onChanged: (v) =>
-                setState(() => appState.regHasPermit = v ?? false),
+            onChanged: (v) {
+              setState(() => appState.regHasPermit = v ?? false);
+              if (v == true && _firearms.isEmpty) {
+                _fetchFirearms();
+              }
+            },
           ),
           RadioListTile<bool>(
             title: const Text('No'),
@@ -1090,21 +1224,125 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
             groupValue: appState.regHasPermit,
             onChanged: (v) => setState(() {
               appState.regHasPermit = v ?? false;
-              if (!appState.regHasPermit) appState.regPermitNumber = '';
+              if (!appState.regHasPermit) {
+                appState.regPermitNumber = '';
+                appState.regPermitExpiryDate = '';
+                appState.regPermitImage = '';
+              }
             }),
           ),
           if (appState.regHasPermit) ...[
             const SizedBox(height: 12),
             TextFormField(
-              key: ValueKey('permit_${appState.regPermitNumber}'),
+              key: ValueKey('certificate_${appState.regPermitNumber}'),
               initialValue: appState.regPermitNumber,
               decoration: const InputDecoration(
-                labelText: 'Permit Number',
-                hintText: 'Enter your permit number',
+                labelText: 'Certificate Number',
+                hintText: 'Enter your certificate number',
                 border: OutlineInputBorder(),
               ),
               onChanged: (v) => appState.regPermitNumber = v,
             ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: ValueKey('certificate_expiry_${appState.regPermitExpiryDate}'),
+              readOnly: true,
+              controller: TextEditingController(text: appState.regPermitExpiryDate),
+              decoration: const InputDecoration(
+                labelText: 'Expiry Date',
+                hintText: 'YYYY-MM-DD',
+                border: OutlineInputBorder(),
+                suffixIcon: Icon(Icons.calendar_today_rounded),
+              ),
+              onTap: () async {
+                final today = DateTime.now();
+                final initial = DateTime(today.year + 5, today.month, today.day);
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: initial,
+                  firstDate: DateTime(today.year - 20),
+                  lastDate: DateTime(today.year + 30),
+                );
+                if (picked != null) {
+                  setState(() {
+                    appState.regPermitExpiryDate =
+                        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+            GestureDetector(
+              onTap: () => _pickPermitImage(appState),
+              child: _buildUploadBox(
+                'Tap to upload Certificate Image (Optional)',
+                'PDF, JPG, PNG up to 10MB',
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 5),
+              child: Text(
+                'You can continue without uploading a permit image.',
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ),
+            if (appState.regPermitImage.isNotEmpty)
+              _buildUploadedFileItem(
+                appState.regPermitImage,
+                () => setState(() => appState.regPermitImage = ''),
+              ),
+            const SizedBox(height: 18),
+            const Text(
+              'Firearms you are trained to manage',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            if (_isLoadingFirearms)
+              const Center(child: CircularProgressIndicator())
+            else if (_firearms.isEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'No firearms are currently available.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                  TextButton.icon(
+                    onPressed: _fetchFirearms,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry loading firearms'),
+                  ),
+                ],
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: _firearms.map((firearm) {
+                  final id = (firearm['id'] ?? firearm['firearm_id'] ?? '')
+                      .toString();
+                  final name = (firearm['name'] ??
+                          firearm['firearm_name'] ??
+                          firearm['label'] ??
+                          'Firearm')
+                      .toString();
+                  final selected =
+                      appState.regSelectedFirearmIds.contains(id);
+                  return FilterChip(
+                    label: Text(name),
+                    selected: selected,
+                    onSelected: id.isEmpty
+                        ? null
+                        : (value) => setState(() {
+                            if (value) {
+                              appState.regSelectedFirearmIds.add(id);
+                            } else {
+                              appState.regSelectedFirearmIds.remove(id);
+                            }
+                          }),
+                  );
+                }).toList(),
+              ),
           ],
         ],
       ),
@@ -1112,9 +1350,142 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   }
 
   // ============================================================
-  // STEP 4 — DOCUMENTS
+  // STEP 4 — SKILLS & EXPERTISE (OPTIONAL)
   // ============================================================
   Widget _buildStep4(AppState appState) {
+    final skillsByCategory = <String, List<Map<String, dynamic>>>{};
+    for (final skill in _skillsList) {
+      final category = (skill['category'] ?? 'Other').toString().trim();
+      skillsByCategory.putIfAbsent(
+        category.isEmpty ? 'Other' : category,
+        () => [],
+      ).add(skill);
+    }
+    final selectedFirearms = _firearms.where((firearm) {
+      final id = (firearm['id'] ?? firearm['firearm_id'] ?? '').toString();
+      return appState.regSelectedFirearmIds.contains(id);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _stepHeader(
+          title: 'Skills & Expertise — Optional',
+          subtitle:
+              'Select the skills that describe your experience. This step is optional but highly recommended.',
+          icon: Icons.workspace_premium_outlined,
+        ),
+        _buildSection(
+          title: 'Firearms Skills (from Permit Step)',
+          children: [
+            if (_isLoadingFirearms)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (appState.regSelectedFirearmIds.isEmpty)
+              const Text(
+                'No firearms selected in Permit Step.',
+                style: TextStyle(color: AppColors.muted),
+              )
+            else if (selectedFirearms.isEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Could not load the selected firearm names.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                  TextButton.icon(
+                    onPressed: _fetchFirearms,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry loading firearms'),
+                  ),
+                ],
+              )
+            else
+              ...selectedFirearms.map((firearm) {
+                final name = (firearm['name'] ??
+                        firearm['firearm_name'] ??
+                        firearm['label'] ??
+                        'Firearm')
+                    .toString();
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 19,
+                        color: AppColors.success,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+        if (_isLoadingSkills)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (_skillsList.isEmpty)
+          const Text(
+            'No skills are currently available. You can continue without selecting skills.',
+            style: TextStyle(color: AppColors.muted),
+          )
+        else
+          ...skillsByCategory.entries.map((entry) {
+            return _buildSection(
+              title: entry.key,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: entry.value.map((skill) {
+                    final id = (skill['id'] ?? '').toString();
+                    final name = (skill['name'] ?? 'Skill').toString();
+                    return FilterChip(
+                      label: Text(name),
+                      selected: appState.regSelectedSkillIds.contains(id),
+                      onSelected: id.isEmpty
+                          ? null
+                          : (selected) => setState(() {
+                              if (selected) {
+                                if (!appState.regSelectedSkillIds.contains(id)) {
+                                  appState.regSelectedSkillIds.add(id);
+                                }
+                              } else {
+                                appState.regSelectedSkillIds.remove(id);
+                              }
+                            }),
+                    );
+                  }).toList(),
+                ),
+              ],
+            );
+          }),
+      ],
+    );
+  }
+
+  // STEP 5 — DOCUMENTS
+  // ============================================================
+  Widget _buildStep5(AppState appState) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1231,9 +1602,9 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
   }
 
   // ============================================================
-  // STEP 5 — REVIEW & SUBMIT
+  // STEP 6 — REVIEW & SUBMIT
   // ============================================================
-  Widget _buildStep5(AppState appState) {
+  Widget _buildStep6(AppState appState) {
     Widget infoRow(String label, String value) {
       if (value.isEmpty) value = 'Not provided';
       return Padding(
@@ -1363,8 +1734,29 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         ),
 
         _buildSection(
-          title: 'Documents',
+          title: 'Skills & Expertise',
           trailing: editLink(4),
+          children: [
+            infoRow(
+              'Selected skills',
+              appState.regSelectedSkillIds.isEmpty
+                  ? 'None'
+                  : appState.regSelectedSkillIds
+                      .map((id) {
+                        final skill = _skillsList.firstWhere(
+                          (item) => item['id']?.toString() == id,
+                          orElse: () => <String, dynamic>{},
+                        );
+                        return (skill['name'] ?? id).toString();
+                      })
+                      .join(', '),
+            ),
+          ],
+        ),
+
+        _buildSection(
+          title: 'Documents',
+          trailing: editLink(5),
           children: [
             infoRow(
               'CV',
@@ -1448,12 +1840,15 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
         bodyContent = _buildStep4(appState);
         break;
       case 5:
-      default:
         bodyContent = _buildStep5(appState);
+        break;
+      case 6:
+      default:
+        bodyContent = _buildStep6(appState);
         break;
     }
 
-    final isReview = step == 5;
+    final isReview = step == 6;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -1590,6 +1985,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                               countryId: appState.regCountryId,
                               regionName: appState.regRegion,
                               physicalAddress: appState.regAddress,
+                              yearsOfExperience: appState.regYearsOfExperience,
                               profilePhotoDocumentId:
                                   appState.regPhotoPath.isNotEmpty
                                   ? appState.regPhotoPath
@@ -1673,19 +2069,21 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                                 appState.regPermitNumber.trim().isEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text(
-                                    'Please enter your permit number',
-                                  ),
+                                    content: Text('Please enter your certificate number'),
                                 ),
                               );
                               return;
                             }
-
                             final result = await ApiService.savePermit(
                               hasPermit: appState.regHasPermit,
+                              firearmIds: appState.regSelectedFirearmIds,
                               permitNumber: appState.regHasPermit
                                   ? appState.regPermitNumber
                                   : null,
+                              permitExpiryDate: appState.regHasPermit
+                                  ? appState.regPermitExpiryDate
+                                  : null,
+                              permitImage: appState.regPermitImage,
                             );
 
                             if (!mounted) return;
@@ -1696,7 +2094,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                                   content: Text('Security permit saved!'),
                                 ),
                               );
-                              await appState.setWizardStep(4); // → Documents
+                              await appState.setWizardStep(4); // Skills
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1709,8 +2107,34 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                             return;
                           }
 
-                          // STEP 4: DOCUMENTS
+                          // STEP 4: OPTIONAL SKILLS
                           if (step == 4) {
+                            final uniqueSkillIds = appState
+                                .regSelectedSkillIds
+                                .toSet()
+                                .toList();
+                            if (uniqueSkillIds.isNotEmpty) {
+                              final result = await ApiService.saveSkills(
+                                skillIds: uniqueSkillIds,
+                              );
+                              if (!mounted) return;
+                              if (result['success'] != true) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      result['message'] ?? 'Failed to save skills.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                            }
+                            await appState.setWizardStep(5);
+                            return;
+                          }
+
+                          // STEP 5: DOCUMENTS
+                          if (step == 5) {
                             String? uploadedCvPath;
                             if (appState.regCvFile.isNotEmpty &&
                                 appState.regCvFile != 'cv_ahmed_hassan.pdf') {
@@ -1761,8 +2185,8 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                             return;
                           }
 
-                          // STEP 5: REVIEW & SUBMIT → SKIP PAYMENT
-                          if (step == 5) {
+                          // STEP 6: REVIEW & SUBMIT → SKIP PAYMENT
+                          if (step == 6) {
                             if (!appState.regTermsAccepted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
@@ -1778,7 +2202,7 @@ class _RegistrationWizardScreenState extends State<RegistrationWizardScreen> {
                             return;
                           }
 
-                          if (step < 5) {
+                          if (step < 6) {
                             await appState.nextWizardStep();
                           }
                         } catch (e) {

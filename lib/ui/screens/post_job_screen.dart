@@ -21,6 +21,10 @@ class _PostJobScreenState extends State<PostJobScreen> {
 
   // ----- Dynamic data from backend -----
   List<Map<String, dynamic>> _countries = [];
+  List<Map<String, dynamic>> _skills = [];
+
+  // Selected skill names are informational hints attached to the job.
+  List<String> _requiredSkills = [];
 
   // ----- Selected IDs -----
   String? _selectedCountryId;
@@ -46,9 +50,12 @@ class _PostJobScreenState extends State<PostJobScreen> {
 
     try {
       final countries = await ApiService.getCountries();
+      final skills = await ApiService.getSkills();
 
+      if (!mounted) return;
       setState(() {
         _countries = countries;
+        _skills = skills;
         _isLoading = false;
       });
     } catch (e) {
@@ -126,6 +133,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
         applicationDeadline: _deadline!.toIso8601String().split('T').first,
         employmentType: _employmentType!,
         status: 'review',
+        requiredSkills: _requiredSkills,
       );
 
       if (result['success']) {
@@ -150,6 +158,108 @@ class _PostJobScreenState extends State<PostJobScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Widget _buildPreferredSkills() {
+    final groupedSkills = <String, List<Map<String, dynamic>>>{};
+    for (final skill in _skills) {
+      final category = (skill['category'] ?? 'Other').toString().trim();
+      groupedSkills.putIfAbsent(
+        category.isEmpty ? 'Other' : category,
+        () => [],
+      ).add(skill);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Preferred Skills (Optional)',
+            style: TextStyle(
+              color: AppColors.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            "These skills will be shown to guards as a hint. Guards can still apply even if they don't have them.",
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_skills.isEmpty)
+            const Text(
+              'Skills are currently unavailable. You can still post the job.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            )
+          else
+            ...groupedSkills.entries.map(
+              (entry) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.key,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 2,
+                      children: entry.value.map((skill) {
+                        final name = (skill['name'] ?? '').toString().trim();
+                        if (name.isEmpty) return const SizedBox.shrink();
+                        final selected = _requiredSkills.contains(name);
+                        return FilterChip(
+                          label: Text(name),
+                          selected: selected,
+                          onSelected: (value) {
+                            setState(() {
+                              if (value) {
+                                if (!_requiredSkills.contains(name)) {
+                                  _requiredSkills.add(name);
+                                }
+                              } else {
+                                _requiredSkills.remove(name);
+                              }
+                            });
+                          },
+                          selectedColor: AppColors.primary.withValues(
+                            alpha: 0.14,
+                          ),
+                          checkmarkColor: AppColors.primary,
+                          labelStyle: TextStyle(
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.text,
+                            fontSize: 11.5,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   // ----- UI helpers -----
@@ -454,6 +564,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
                       return null;
                     },
                   ),
+                  const SizedBox(height: 14),
+
+                  _buildPreferredSkills(),
                   const SizedBox(height: 24),
 
                   // Submit Button

@@ -890,10 +890,14 @@ class AppState extends ChangeNotifier {
   String regOccupation = '';
   String regPreferredCategory = '';
   String regYearsExperience = '';
+  int regYearsOfExperience = 0;
   String regEducationLevel = '';
   bool regHasPermit = false;
   String regPermitNumber = '';
+  String regPermitExpiryDate = '';
   String regPermitImage = '';
+  List<String> regSelectedFirearmIds = [];
+  List<String> regSelectedSkillIds = [];
   String regVehicleTypes = '';
 
   // Step 5: Documents
@@ -1002,7 +1006,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setWizardStep(int step) async {
-    _wizardStep = step.clamp(1, 5).toInt();
+    _wizardStep = step.clamp(1, 6).toInt();
     notifyListeners();
     await _persistWizardStep(_wizardStep);
   }
@@ -1017,7 +1021,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> nextWizardStep() async {
-    if (_wizardStep < 5) {
+    if (_wizardStep < 6) {
       await setWizardStep(_wizardStep + 1);
     }
   }
@@ -1060,14 +1064,18 @@ class AppState extends ChangeNotifier {
         'occupation': regOccupation,
         'preferred_category': regPreferredCategory,
         'years_experience': regYearsExperience,
+        'years_of_experience': regYearsOfExperience,
         'education_level': regEducationLevel,
         'vehicle_types': regVehicleTypes,
       },
       'permit': {
         'has_permit': regHasPermit,
         'permit_number': regHasPermit ? regPermitNumber : null,
-        'permit_image': regPermitImage,
+        'permit_expiry_date': regHasPermit ? regPermitExpiryDate : null,
+        'permit_image': regHasPermit ? regPermitImage : null,
+        'firearm_ids': regHasPermit ? regSelectedFirearmIds : <String>[],
       },
+      'skills': {'skill_ids': regSelectedSkillIds},
       'documents': {
         'cv_file': regCvFile,
         'academic_certs': regAcademicCerts,

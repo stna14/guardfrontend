@@ -31,7 +31,6 @@ class MainShell extends StatelessWidget {
       ),
       bottomNavigationBar: _CustomBottomBar(
         selectedTab: selectedTab,
-        unreadNotifications: appState.unreadNotificationsCount,
         hasActiveSubscription: appState.hasActiveSubscription,
         onTabSelected: (index) {
           if (index == 0 && !appState.hasActiveSubscription) {
@@ -40,7 +39,7 @@ class MainShell extends StatelessWidget {
           }
           appState.setBottomTab(index);
         },
-        onNotificationsTap: () => appState.navigateTo('notifications'),
+        onSupportChatTap: () => appState.navigateTo('supportChat'),
       ),
     );
   }
@@ -51,17 +50,15 @@ class MainShell extends StatelessWidget {
 // ---------------------------------------------------------------------------
 class _CustomBottomBar extends StatelessWidget {
   final int selectedTab;
-  final int unreadNotifications;
   final bool hasActiveSubscription;
   final void Function(int) onTabSelected;
-  final VoidCallback onNotificationsTap;
+  final VoidCallback onSupportChatTap;
 
   const _CustomBottomBar({
     required this.selectedTab,
-    required this.unreadNotifications,
     required this.hasActiveSubscription,
     required this.onTabSelected,
-    required this.onNotificationsTap,
+    required this.onSupportChatTap,
   });
 
   static const double _barHeight = 70.0;
@@ -139,9 +136,10 @@ class _CustomBottomBar extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          _NotificationNavItem(
-                            unreadCount: unreadNotifications,
-                            onTap: onNotificationsTap,
+                          _ActionNavItem(
+                            icon: Icons.smart_toy_outlined,
+                            label: 'AI Chat',
+                            onTap: onSupportChatTap,
                           ),
                           _NavItem(
                             index: 3,
@@ -258,11 +256,16 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _NotificationNavItem extends StatelessWidget {
-  final int unreadCount;
+class _ActionNavItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
-  const _NotificationNavItem({required this.unreadCount, required this.onTap});
+  const _ActionNavItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -275,32 +278,10 @@ class _NotificationNavItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  Icons.notifications_none_rounded,
-                  color: AppColors.faint,
-                  size: 24,
-                ),
-                if (unreadCount > 0)
-                  Positioned(
-                    right: -1,
-                    top: -1,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.orange,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            Icon(icon, color: AppColors.faint, size: 24),
             const SizedBox(height: 3),
             Text(
-              'Alerts',
+              label,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w500,

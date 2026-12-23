@@ -19,6 +19,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   Map<String, dynamic>? _personalInfo;
   Map<String, dynamic>? _identification;
+  List<String> _firearmNames = [];
   List<Map<String, dynamic>> _documents = [];
 
   // Verification summary from /employee/verification or /employer/verification
@@ -58,9 +59,59 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (!mounted) return;
     if (result['success']) {
       final data = result['data'];
+      final identification = Map<String, dynamic>.from(
+        data['identification'] is Map ? data['identification'] as Map : {},
+      );
+      final permitInfo = Map<String, dynamic>.from(
+        data['permit_info'] is Map
+            ? data['permit_info'] as Map
+            : data['permit'] is Map
+            ? data['permit'] as Map
+            : {},
+      );
+      final firearmRows = _asMapList(
+        data['guard_user_firearms'] ??
+            permitInfo['guard_user_firearms'] ??
+            permitInfo['firearms'],
+      );
+      final firearmNames = firearmRows
+          .map(_firearmName)
+          .where((name) => name.isNotEmpty)
+          .toList();
+      final firearmIds = permitInfo['firearm_ids'];
+      final selectedFirearmIds = firearmIds is List
+          ? firearmIds.map((id) => id.toString()).toList()
+          : firearmRows
+                .map(_firearmId)
+                .where((id) => id.isNotEmpty)
+                .toList();
+
+      if (firearmNames.isEmpty && selectedFirearmIds.isNotEmpty) {
+        final availableFirearms = await ApiService.getFirearms();
+        final selectedIds = selectedFirearmIds.toSet();
+        firearmNames.addAll(
+          availableFirearms
+              .where(
+                (firearm) => selectedIds.contains(_firearmId(firearm)),
+              )
+              .map(_firearmName)
+              .where((name) => name.isNotEmpty),
+        );
+      }
+      if (!mounted) return;
+
+      appState.regHasPermit = permitInfo['has_permit'] == true;
+      appState.regPermitNumber =
+          (permitInfo['permit_number'] ?? '').toString();
+      appState.regPermitExpiryDate =
+          (permitInfo['permit_expiry_date'] ?? '').toString();
+      appState.regPermitImage = (permitInfo['permit_image'] ?? '').toString();
+      appState.regSelectedFirearmIds = selectedFirearmIds;
+
       setState(() {
         _personalInfo = data['personal_info'];
-        _identification = data['identification'];
+        _identification = identification;
+        _firearmNames = firearmNames.toSet().toList();
         _documents = List<Map<String, dynamic>>.from(data['documents'] ?? []);
       });
     }
@@ -72,6 +123,35 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
 
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  List<Map<String, dynamic>> _asMapList(dynamic value) {
+    if (value is! List) return [];
+    return value
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  String _firearmName(Map<String, dynamic> row) {
+    final nested = row['firearm'];
+    if (nested is Map) {
+      final name = nested['name'] ?? nested['firearm_name'];
+      if (name != null && name.toString().trim().isNotEmpty) {
+        return name.toString().trim();
+      }
+    }
+    return (row['firearm_name'] ?? row['name'] ?? row['label'] ?? '')
+        .toString()
+        .trim();
+  }
+
+  String _firearmId(Map<String, dynamic> row) {
+    final nested = row['firearm'];
+    final id = row['firearm_id'] ??
+        row['id'] ??
+        (nested is Map ? nested['id'] ?? nested['firearm_id'] : null);
+    return id?.toString() ?? '';
   }
 
   // ============================================================
@@ -109,25 +189,54 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       });
     }
 
-    // 2. NIDA front
-    final nidaFront = _identification?['nida_front_image'];
-    if (nidaFront != null && nidaFront.toString().isNotEmpty) {
+    // 2. Generic identification front
+    final idType = (_identification?['id_type'] ?? 'NIDA').toString();
+    final idNumber = (_identification?['id_number'] ?? _identification?['nida_number'] ?? '').toString();
+    final idFront = _identification?['id_front_image'] ?? _identification?['nida_front_image'] ?? '';
+    if (_identification != null) {
       list.add({
-        'label': 'NIDA — Front',
-        'type': 'nida_front',
-        'filePath': nidaFront.toString(),
-        'fileName': _getFileName(nidaFront.toString()),
+        'label': 'Identification — Front',
+        'type': 'identification_front',
+        'idType': idType,
+        'idNumber': idNumber,
+        'filePath': idFront.toString(),
+        'fileName': idFront.toString().isEmpty ? 'No identification image uploaded' : _getFileName(idFront.toString()),
       });
     }
 
-    // 3. NIDA back
-    final nidaBack = _identification?['nida_back_image'];
-    if (nidaBack != null && nidaBack.toString().isNotEmpty) {
+    // NIDA may also have a back image.
+    final idBack = idType.toUpperCase() == 'NIDA'
+        ? (_identification?['id_back_image'] ??
+              _identification?['nida_back_image'] ??
+              '')
+        : '';
+    if (idBack.toString().isNotEmpty) {
       list.add({
-        'label': 'NIDA — Back',
-        'type': 'nida_back',
-        'filePath': nidaBack.toString(),
-        'fileName': _getFileName(nidaBack.toString()),
+        'label': 'Identification — Back',
+        'type': 'identification_back',
+        'idType': idType,
+        'filePath': idBack.toString(),
+        'fileName': _getFileName(idBack.toString()),
+      });
+    }
+
+    // 3. Permit and selected firearms
+    final permitImage = appState.regPermitImage.trim();
+    if (appState.regHasPermit ||
+        permitImage.isNotEmpty ||
+        appState.regSelectedFirearmIds.isNotEmpty ||
+        _firearmNames.isNotEmpty) {
+      list.add({
+        'label': 'Permit & Firearms',
+        'type': 'permit',
+        'hasPermit': appState.regHasPermit,
+        'permitNumber': appState.regPermitNumber,
+        'permitExpiryDate': appState.regPermitExpiryDate,
+        'firearmNames': _firearmNames,
+        'filePath': permitImage,
+        'fileName': permitImage.isEmpty
+            ? 'No permit image uploaded'
+            : _getFileName(permitImage),
       });
     }
 
@@ -162,6 +271,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         return 'Security Training Certificate';
       case 'business_license':
         return 'Agency License';
+      case 'permit':
+        return 'Permit & Firearms';
       default:
         return code;
     }
@@ -204,8 +315,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     switch (type) {
       case 'business_license':
         return Icons.apartment_rounded;
+      case 'permit':
+        return Icons.shield_outlined;
       case 'profile_photo':
         return Icons.person_rounded;
+      case 'identification_front':
+      case 'identification_back':
       case 'nida_front':
       case 'nida_back':
         return Icons.badge_rounded;
@@ -235,6 +350,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         return 'nida';
       case 'nida_back':
         return 'nida';
+      case 'identification_front':
+      case 'identification_back':
+        return 'identification';
+      case 'permit':
+        return 'permit';
       case 'business_license':
         return 'business_license';
       default:
@@ -257,6 +377,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     for (final item in items) {
       if (item is Map && item['document_type'] == mapped) {
         return Map<String, dynamic>.from(item);
+      }
+    }
+    if (mapped == 'identification') {
+      for (final item in items) {
+        if (item is Map && item['document_type'] == 'nida') {
+          return Map<String, dynamic>.from(item);
+        }
       }
     }
     return null;
@@ -511,7 +638,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _changeDocument(String type, String label) async {
     try {
       final pick = await ApiService.pickAndUpload(
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'],
+        allowedExtensions: type == 'permit' ||
+                type == 'identification_front' ||
+                type == 'identification_back'
+            ? ['pdf', 'jpg', 'jpeg', 'png']
+            : ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'],
       );
       if (pick['success'] != true) {
         _showError(pick['message'] ?? 'Upload failed');
@@ -551,6 +682,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             countryId: _personalInfo?['country_id'] ?? '',
             regionName: _personalInfo?['region_name'] ?? '',
             physicalAddress: _personalInfo?['physical_address'] ?? '',
+            yearsOfExperience:
+                int.tryParse(
+                  _personalInfo?['years_of_experience']?.toString() ?? '',
+                ) ??
+                0,
             profilePhotoDocumentId: newFilePath,
           );
           if (res['success'] != true) {
@@ -559,28 +695,49 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           }
           break;
 
-        case 'nida_front':
-          final res = await ApiService.saveNidaDocuments(
-            nidaNumber: _identification?['nida_number'],
-            nidaFrontImage: newFilePath,
-            nidaBackImage: _identification?['nida_back_image'],
+        case 'identification_front':
+          final res = await ApiService.saveIdentification(
+            idType: (_identification?['id_type'] ?? 'NIDA').toString(),
+            idNumber: (_identification?['id_number'] ??
+                    _identification?['nida_number'] ??
+                    '')
+                .toString(),
+            idFrontImage: newFilePath,
           );
           if (res['success'] != true) {
-            _showError(res['message'] ?? 'Failed to update NIDA front');
+            _showError(res['message'] ?? 'Failed to update identification');
             return;
           }
           break;
 
-        case 'nida_back':
+        case 'identification_back':
           final res = await ApiService.saveNidaDocuments(
-            nidaNumber: _identification?['nida_number'],
-            nidaFrontImage: _identification?['nida_front_image'],
+            nidaNumber: _identification?['nida_number'] ??
+                _identification?['id_number'],
+            nidaFrontImage: _identification?['nida_front_image'] ??
+                _identification?['id_front_image'],
             nidaBackImage: newFilePath,
           );
           if (res['success'] != true) {
-            _showError(res['message'] ?? 'Failed to update NIDA back');
+            _showError(res['message'] ?? 'Failed to update identification back');
             return;
           }
+          break;
+
+        case 'permit':
+          final appState = Provider.of<AppState>(context, listen: false);
+          final res = await ApiService.savePermit(
+            hasPermit: appState.regHasPermit,
+            permitNumber: appState.regPermitNumber,
+            permitExpiryDate: appState.regPermitExpiryDate,
+            permitImage: newFilePath,
+            firearmIds: appState.regSelectedFirearmIds,
+          );
+          if (res['success'] != true) {
+            _showError(res['message'] ?? 'Failed to update permit');
+            return;
+          }
+          appState.regPermitImage = newFilePath;
           break;
 
         case 'cv':
@@ -775,6 +932,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(32),
           children: [
+            if (_verification != null) _buildVerificationBanner(),
             const SizedBox(height: 40),
             Center(
               child: Column(
@@ -931,9 +1089,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   // Per-document tile with verification status
   // ============================================================
   Widget _buildDocTile(Map<String, dynamic> doc) {
-    final path = doc['filePath'] as String;
+    final path = (doc['filePath'] ?? '').toString();
     final type = doc['type'] as String;
+    final fileName = (doc['fileName'] ?? '').toString();
     final accent = _colorForPath(path);
+    final firearmNames = (doc['firearmNames'] as List? ?? [])
+        .map((name) => name.toString())
+        .where((name) => name.isNotEmpty)
+        .toList();
 
     // Match against the verification summary (if any)
     final verifItem = _verificationItemFor(type);
@@ -942,7 +1105,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     final isApproved = vStatus == 'approved';
     final isRejected = vStatus == 'rejected';
-    final isPending = vStatus == 'pending';
 
     final statusColor = isApproved
         ? AppColors.success
@@ -1009,7 +1171,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              doc['fileName'] as String,
+                              fileName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -1045,6 +1207,85 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ),
               ],
             ),
+
+            if (type == 'identification_front' ||
+                type == 'identification_back') ...[
+              const SizedBox(height: 8),
+              Text(
+                'ID type: ${doc['idType'] ?? 'Identification'}',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+              if (doc['idNumber']?.toString().isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'ID number: ${doc['idNumber']}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+            ],
+            if (type == 'permit') ...[
+              const SizedBox(height: 10),
+              Text(
+                'Permit: ${doc['hasPermit'] == true ? 'Yes' : 'No'}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text,
+                ),
+              ),
+              if (doc['hasPermit'] == true &&
+                  doc['permitNumber']?.toString().isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'Certificate number: ${doc['permitNumber']}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
+                ),
+              if (doc['hasPermit'] == true &&
+                  doc['permitExpiryDate']?.toString().isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'Expiry date: ${doc['permitExpiryDate']}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
+                ),
+              if (firearmNames.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Firearms',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: firearmNames
+                      .map(
+                        (name) => Chip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(name),
+                          backgroundColor: AppColors.successBg,
+                          labelStyle: const TextStyle(
+                            color: AppColors.success,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ],
 
             // Rejection reason (only when rejected)
             if (isRejected && reason != null && reason.isNotEmpty) ...[
@@ -1083,10 +1324,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _viewDocument(
-                      doc['label'] as String,
-                      doc['filePath'] as String,
-                    ),
+                    onPressed: path.isEmpty
+                        ? null
+                        : () => _viewDocument(
+                            doc['label'] as String,
+                            path,
+                          ),
                     icon: const Icon(Icons.visibility_outlined, size: 16),
                     label: const Text(
                       'View',
@@ -1115,8 +1358,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     icon: const Icon(Icons.upload_rounded, size: 16),
                     label: Text(
                       isRejected
-                          ? 'Re-upload'
-                          : (isPending ? 'Change' : 'Change'),
+                      ? 'Re-upload'
+                      : (path.isEmpty ? 'Upload' : 'Change'),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

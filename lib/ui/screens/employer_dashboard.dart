@@ -13,6 +13,19 @@ class EmployerDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
+    if (!appState.hasActiveSubscription) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final currentState = Provider.of<AppState>(context, listen: false);
+        if (currentState.currentScreen == 'employerDashboard' &&
+            !currentState.hasActiveSubscription) {
+          currentState.navigateTo('subscription');
+        }
+      });
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     final selectedTab = appState.selectedEmployerBottomTab;
 
     final List<Widget> pages = const [

@@ -12,6 +12,7 @@ class Job {
   final String description;
   final String? requirements_description;
   final String employmentType;
+  final List<String> requiredSkills;
 
   bool isSaved;
 
@@ -27,8 +28,24 @@ class Job {
     required this.description,
     this.requirements_description,
     this.employmentType = 'full_time',
+    this.requiredSkills = const [],
     this.isSaved = false,
   });
+
+  static List<String> _parseSkillNames(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .map((skill) {
+          if (skill is Map) {
+            return (skill['name'] ?? skill['skill_name'] ?? '').toString();
+          }
+          return skill.toString();
+        })
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList();
+  }
 
   factory Job.fromJson(Map<String, dynamic> json) {
     return Job(
@@ -43,6 +60,9 @@ class Job {
       description: json['job_summary'] ?? '',
       requirements_description: json['requirements_description'],
       employmentType: json['employment_type'] ?? 'full_time',
+      requiredSkills: _parseSkillNames(
+        json['required_skills'] ?? json['requiredSkills'],
+      ),
       isSaved: json['is_saved'] ?? false,
     );
   }

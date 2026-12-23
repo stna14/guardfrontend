@@ -116,6 +116,20 @@ class JobListItem extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (job.requiredSkills.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        'Preferred skills: ${job.requiredSkills.take(3).join(', ')}'
+                        '${job.requiredSkills.length > 3 ? ' +${job.requiredSkills.length - 3}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

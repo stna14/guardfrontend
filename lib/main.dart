@@ -37,6 +37,7 @@ import 'ui/screens/employer_accepted_drivers_screen.dart';
 import 'ui/screens/post_job_screen.dart';
 import 'ui/screens/driver_profile_screen.dart';
 import 'ui/screens/employer_my_information_screen.dart';
+import 'ui/screens/support_chat_screen.dart';
 
 // ============================================================
 // FCM — Background message handler
@@ -222,6 +223,8 @@ class AppRouter extends StatelessWidget {
         return const ApplicationSuccessScreen();
       case 'notifications':
         return const NotificationsScreen();
+      case 'supportChat':
+        return const SupportChatScreen();
       case 'notificationSettings':
         return const NotificationSettingsScreen();
       case 'myInformation':

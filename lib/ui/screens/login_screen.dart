@@ -256,6 +256,17 @@ class _LoginScreenState extends State<LoginScreen> {
             await appState.loadEmployerProfile();
             await _routeEmployer(appState);
           } else if (role == 'EMPLOYEE') {
+            final progressStatus = await ApiService.getRegistrationStatus();
+            if (!mounted) return;
+            final step =
+                int.tryParse((progressStatus['wizard_step'] ?? 1).toString()) ??
+                1;
+            await appState.setWizardStep(step);
+            if (progressStatus['is_complete'] != true) {
+              appState.navigateTo('registrationWizard');
+              return;
+            }
+
             final profileResult = await ApiService.getEmployeeProfile();
             if (!mounted) return;
             if (profileResult['success'] != true ||
@@ -271,7 +282,6 @@ class _LoginScreenState extends State<LoginScreen> {
               );
               return;
             }
-
             final profileData = Map<String, dynamic>.from(
               profileResult['data'] as Map,
             );
@@ -280,30 +290,9 @@ class _LoginScreenState extends State<LoginScreen> {
               appState.setFullName(personalInfo['full_name'].toString());
             }
 
-            final progressStatus = await ApiService.getRegistrationStatus();
+            await appState.loadSubscriptionStatus();
             if (!mounted) return;
-            final stepValue =
-                profileData['wizard_step'] ??
-                progressStatus['wizard_step'] ??
-                1;
-            final step = (int.tryParse(stepValue.toString()) ?? 1)
-                .clamp(1, 5)
-                .toInt();
-            await appState.setWizardStep(step);
-            final registrationStatus =
-                (profileData['registration_status'] ?? '')
-                    .toString()
-                    .toLowerCase();
-            final isComplete =
-                registrationStatus == 'submitted' ||
-                registrationStatus == 'approved';
-            if (isComplete) {
-              await appState.loadSubscriptionStatus();
-              if (!mounted) return;
-              appState.navigateTo('mainShell');
-            } else {
-              appState.navigateTo('registrationWizard');
-            }
+            appState.navigateTo('mainShell');
           } else {
             appState.navigateTo('login');
           }
@@ -339,10 +328,16 @@ class _LoginScreenState extends State<LoginScreen> {
     final step = int.tryParse((status['wizard_step'] ?? 1).toString()) ?? 1;
     appState.employerWizardStep = step.clamp(1, 5).toInt();
     appState.isEmployerRegistrationComplete = status['is_complete'] == true;
+    if (appState.isEmployerRegistrationComplete) {
+      await appState.loadSubscriptionStatus();
+      if (!mounted) return;
+    }
     appState.navigateTo(
-      appState.isEmployerRegistrationComplete
+      !appState.isEmployerRegistrationComplete
+          ? 'employerWizard'
+          : appState.hasActiveSubscription
           ? 'employerDashboard'
-          : 'employerWizard',
+          : 'subscription',
     );
   }
 

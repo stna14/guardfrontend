@@ -447,7 +447,13 @@ class _SettingsTabState extends State<SettingsTab> {
           // Support
           _buildSection(
             title: 'SUPPORT',
-            rows: [_buildRow(Icons.headset_mic_outlined, 'Contact Support')],
+            rows: [
+              _buildRow(
+                Icons.support_agent_rounded,
+                'Help & Support',
+                onTap: () => appState.navigateTo('supportChat'),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
 

@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/colors.dart';
 import '../state/app_state.dart';
@@ -23,7 +24,7 @@ class EmployerWizardScreen extends StatefulWidget {
 }
 
 class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
-  static const int _totalSteps = 5;
+  static const int _totalSteps = 4;
 
   int _currentStep = 1;
   late final PageController _pageController;
@@ -337,8 +338,6 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                   _buildDetailsStep(),
                   _buildDocumentsStep(),
                   _buildReviewStep(),
-                  _buildPaymentStep(),
-                  _buildDoneStep(),
                 ],
               ),
             ),
@@ -354,7 +353,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
   // ============================================================
 
   Widget _buildStepTrack(int currentStep) {
-    const labels = ['Type', 'Details', 'Docs', 'Review', 'Payment'];
+    const labels = ['Type', 'Details', 'Docs', 'Review'];
     const double circleSize = 30;
 
     return Container(
@@ -646,7 +645,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                     TextField(
                       controller: _nidaNumberController,
                       decoration: _fieldDecoration(
-                        hint: 'Optional, if available',
+                        hint: 'Enter your NIDA number',
                       ),
                     ),
                   ],
@@ -823,61 +822,29 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
             title: 'Upload documents',
             subtitle: isCompany
                 ? 'Upload your agency license to verify your agency.'
-                : 'Nothing to upload — your account can proceed as is.',
+                : 'Upload a required supporting document for verification.',
             icon: Icons.folder_outlined,
           ),
-          if (isCompany)
-            _buildSection(
-              title: 'Agency License',
-              children: [
-                _buildUploadBoxWithPreview(
-                  'Tap to upload Agency License',
-                  'PDF, JPG or PNG up to 10MB',
-                  isUploaded: _businessLicenseDocId.isNotEmpty,
-                  uploadedPath: _businessLicenseDocId,
-                  onTap: _uploadBusinessLicense,
+          _buildSection(
+            title: isCompany ? 'Company Documents' : 'Supporting Documents',
+            children: [
+              _buildUploadBoxWithPreview(
+                isCompany
+                    ? 'Tap to upload Business License'
+                    : 'Tap to upload Supporting Document',
+                'PDF, JPG or PNG up to 10MB',
+                isUploaded: _businessLicenseDocId.isNotEmpty,
+                uploadedPath: _businessLicenseDocId,
+                onTap: _uploadBusinessLicense,
+              ),
+              if (_businessLicenseDocId.isNotEmpty)
+                _buildUploadedDocItem(
+                  isCompany ? 'Business License' : 'Supporting Document',
+                  _businessLicenseDocId,
+                  onRemove: () => setState(() => _businessLicenseDocId = ''),
                 ),
-                if (_businessLicenseDocId.isNotEmpty)
-                  _buildUploadedDocItem(
-                    'Agency License',
-                    _businessLicenseDocId,
-                    onRemove: () => setState(() => _businessLicenseDocId = ''),
-                  ),
-              ],
-            )
-          else
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.successBg,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                children: const [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 32,
-                    color: AppColors.success,
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'No documents required',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Individual accounts can move straight to review.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppColors.muted),
-                  ),
-                ],
-              ),
-            ),
+            ],
+          ),
           const SizedBox(height: 8),
         ],
       ),
@@ -1021,6 +988,15 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
             ),
           ),
           IconButton(
+            tooltip: 'View document',
+            icon: const Icon(
+              Icons.visibility_outlined,
+              color: AppColors.primary,
+              size: 20,
+            ),
+            onPressed: () => _viewUploadedDocument(title, filePath),
+          ),
+          IconButton(
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: const Icon(
@@ -1029,6 +1005,79 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               size: 18,
             ),
             onPressed: onRemove,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _viewUploadedDocument(String title, String filePath) {
+    final fullUrl = filePath.startsWith('http')
+        ? filePath
+        : '${ApiService.baseUrl}/$filePath';
+    final lowerPath = Uri.tryParse(fullUrl)?.path.toLowerCase() ?? '';
+    final isImage = lowerPath.endsWith('.jpg') ||
+        lowerPath.endsWith('.jpeg') ||
+        lowerPath.endsWith('.png') ||
+        lowerPath.endsWith('.gif') ||
+        lowerPath.endsWith('.webp') ||
+        lowerPath.endsWith('.bmp');
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(
+          isImage
+              ? 'View this document in the app or open it externally.'
+              : 'Open this document in an external app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          if (isImage)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                showDialog<void>(
+                  context: context,
+                  builder: (imageContext) => Dialog(
+                    child: InteractiveViewer(
+                      child: Image.network(
+                        fullUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Could not load this image.'),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.phone_android_rounded),
+              label: const Text('View In App'),
+            ),
+          TextButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final uri = Uri.tryParse(fullUrl);
+              if (uri == null || !await launchUrl(
+                uri,
+                mode: LaunchMode.externalApplication,
+              )) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not open document')),
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Open Externally'),
           ),
         ],
       ),
@@ -1126,24 +1175,29 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
 
   Future<void> _saveDetails() async {
     final appState = Provider.of<AppState>(context, listen: false);
-    if (_emailController.text.isEmpty || _phoneController.text.isEmpty) {
-      throw Exception('Email and Phone are required');
+    if (_emailController.text.trim().isEmpty) {
+      throw Exception('Company email is required');
     }
-    if (_addressController.text.isEmpty) {
-      throw Exception('Address is required');
+    if (_phoneController.text.trim().isEmpty) {
+      throw Exception('Company phone is required');
     }
-    if (_selectedCountryId.isEmpty) {
+    if (_addressController.text.trim().isEmpty) {
+      throw Exception('Physical address is required');
+    }
+    if (_selectedCountryId.trim().isEmpty) {
       throw Exception('Please select a country');
     }
-    if (_regionController.text.isEmpty) {
+    if (_regionController.text.trim().isEmpty) {
       throw Exception('Region is required');
     }
 
     if (_registrationType == 'COMPANY') {
-      if (_companyNameController.text.isEmpty ||
-          _contactPersonNameController.text.isEmpty ||
-          _contactPersonPositionController.text.isEmpty) {
-        throw Exception('All company fields are required');
+      if (_companyNameController.text.trim().isEmpty ||
+          _contactPersonNameController.text.trim().isEmpty ||
+          _contactPersonPositionController.text.trim().isEmpty) {
+        throw Exception(
+          'Company name, contact person name, and position are required',
+        );
       }
 
       final result = await ApiService.saveCompanyDetails(
@@ -1172,15 +1226,14 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
         throw Exception(result['message'] ?? 'Failed to save company details');
       }
     } else {
-      if (_fullNameController.text.isEmpty) {
-        throw Exception('Full name is required');
+      if (_fullNameController.text.trim().isEmpty ||
+          _nidaNumberController.text.trim().isEmpty) {
+        throw Exception('Full name and NIDA number are required');
       }
 
       final result = await ApiService.saveIndividualDetails(
         fullName: _fullNameController.text,
-        nidaNumber: _nidaNumberController.text.isNotEmpty
-            ? _nidaNumberController.text
-            : null,
+        nidaNumber: _nidaNumberController.text.trim(),
         phone: _phoneController.text,
         email: _emailController.text,
         address: _addressController.text,
@@ -1338,6 +1391,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
               _infoRow('Address', _addressController.text),
               _infoRow('Country', _selectedCountryName),
               _infoRow('Region', _regionController.text),
+              _infoRow('Website', _websiteController.text),
             ],
           ),
 
@@ -1349,7 +1403,7 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                 'Agency License',
                 _businessLicenseDocId.isNotEmpty
                     ? 'Uploaded ✅'
-                    : (isCompany ? 'Not uploaded ❌' : 'Not required'),
+                    : 'Not uploaded',
               ),
             ],
           ),
@@ -1599,7 +1653,9 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              isLastStep ? 'Finish' : 'Continue',
+                              _currentStep == 4
+                                  ? 'Continue to Payment'
+                                  : (isLastStep ? 'Finish' : 'Continue'),
                               style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
@@ -1646,11 +1702,11 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
       else if (_currentStep == 2) {
         await _saveDetails();
       }
-      // Step 3 – Documents: block COMPANY without license
+      // Step 3 – Documents: a supporting document is required for all types.
       else if (_currentStep == 3) {
-        if (_registrationType == 'COMPANY' && _businessLicenseDocId.isEmpty) {
+        if (_businessLicenseDocId.trim().isEmpty) {
           throw Exception(
-            'Please upload your agency license before continuing.',
+            'Please upload your business license or company document before continuing.',
           );
         }
       }
@@ -1672,13 +1728,6 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
           throw Exception(result['message'] ?? 'Failed to submit registration');
         }
       }
-      // Step 5 – Done: navigate
-      else if (_currentStep == 5) {
-        appState.setEmployerRegistrationComplete(true);
-        appState.navigateTo('subscription');
-        return;
-      }
-
       if (_currentStep < _totalSteps) {
         setState(() => _currentStep++);
         await _pageController.nextPage(
@@ -1688,8 +1737,13 @@ class _EmployerWizardScreenState extends State<EmployerWizardScreen> {
         appState.employerWizardStep = _currentStep;
       }
     } catch (e) {
-      setState(() => _submitError = e.toString());
-      rethrow;
+      final message = e.toString().replaceFirst('Exception: ', '');
+      if (mounted) {
+        setState(() => _submitError = message);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 }
